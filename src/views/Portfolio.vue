@@ -1,142 +1,120 @@
-<template>
-    <div class="portfolio-page">
-        <h1>My GitHub Repositories</h1>
-        <p class="subtitle">Automatically fetched from my public GitHub profile.</p>
+<script setup>
+import { computed, onMounted, ref } from 'vue'
 
-        <!-- Loading State -->
-        <div v-if="loading" class="loading-state">
-            <p>Loading repositories from GitHub...</p>
-        </div>
+const repos = ref([])
+const loading = ref(true)
+const error = ref('')
+const searchQuery = ref('')
 
-        <!-- Error State -->
-        <div v-if="error" class="error-state">
-            <p>{{ error }}</p>
-        </div>
+const githubUsername = 'Aluebbe1'
 
-        <!-- Repositories Grid -->
-        <div v-if="!loading && !error" class="repo-grid">
-            <div v-for="repo in repos" :key="repo.id" class="repo-card">
-                <h3>
-                    <a :href="repo.html_url" target="_blank" rel="noopener noreferrer">
-                        {{ repo.name }}
-                    </a>
-                </h3>
-                <p class="repo-desc">{{ repo.description || 'No description provided.' }}</p>
-                <div class="repo-meta">
-                    <span v-if="repo.language" class="repo-lang">Lang: {{ repo.language }}</span>
-                    <span class="repo-date">Updated: {{ formatDate(repo.updated_at) }}</span>
-                </div>
-            </div>
-        </div>
-    </div>
-</template>
+const isFeatured = (repo) => repo.name.toLowerCase() === 'vue-habit-tracker'
 
-<script>
-import { ref, onMounted } from 'vue'
+const visibleRepos = computed(() => {
+  const query = searchQuery.value.trim().toLowerCase()
 
-export default {
-  name: 'Portfolio',
-  setup() {
-    const repos = ref([])
-    const loading = ref(true)
-    const error = ref(null)
+  return repos.value
+    .filter((repo) => {
+      if (!query) return true
 
-    const githubUsername = 'Aluebbe1'
-
-    const fetchRepos = async () => {
-      try {
-        const response = await fetch(`https://api.github.com/users/${githubUsername}/repos?sort=updated`)
-        if (!response.ok) {
-          throw new Error('Failed to fetch repositories from GitHub. Please try again later.')
-        }
-        repos.value = await response.json()
-      } catch (err) {
-        error.value = err.message
-      } finally {
-        loading.value = false
-      }
-    }
-
-    const formatDate = (dateString) => {
-      const options = { year: 'numeric', month: 'short', day: 'numeric' }
-      return new Date(dateString).toLocaleDateString(undefined, options)
-    }
-
-    onMounted(() => {
-      fetchRepos()
+      return [repo.name, repo.description, repo.language]
+        .some((value) => value?.toLowerCase().includes(query))
     })
+    .slice()
+    .sort((a, b) => Number(isFeatured(b)) - Number(isFeatured(a)))
+})
 
-    return {
-      repos,
-      loading,
-      error,
-      formatDate
+const fetchRepos = async () => {
+  loading.value = true
+  error.value = ''
+
+  try {
+    const response = await fetch(
+      `https://api.github.com/users/${githubUsername}/repos?sort=updated&per_page=100`
+    )
+    if (!response.ok) {
+      throw new Error(`GitHub returned an error (HTTP ${response.status}). Please try again.`)
     }
+
+    const data = await response.json()
+    if (!Array.isArray(data)) {
+      throw new Error('GitHub returned an unexpected repository list. Please try again.')
+    }
+
+    repos.value = data
+  } catch (err) {
+    error.value = err instanceof Error
+      ? err.message
+      : 'Unable to load repositories from GitHub. Please try again.'
+  } finally {
+    loading.value = false
   }
 }
+
+const formatDate = (dateString) => {
+  const options = { year: 'numeric', month: 'short', day: 'numeric' }
+  return new Date(dateString).toLocaleDateString(undefined, options)
+}
+
+onMounted(fetchRepos)
 </script>
 
-<style scoped>
-.portfolio-page {
-  max-width: 1000px;
-  margin: 2rem auto;
-  padding: 0 1rem;
-}
+<template>
+  <section class="portfolio-page" aria-labelledby="portfolio-title">
+    <h1 id="portfolio-title">My GitHub Repositories</h1>
+    <p class="portfolio-intro">Automatically fetched from my public GitHub profile.</p>
 
-.subtitle {
-  color: #666;
-  margin-bottom: 1.5rem;
-}
+    <div v-if="loading" class="loading-state" role="status" aria-live="polite">
+      <p>Loading repositories from GitHub...</p>
+    </div>
 
-.loading-state, .error-state {
-  text-align: center;
-  padding: 2rem;
-  font-size: 1.1rem;
-}
+    <div v-else-if="error" class="error-state" role="alert">
+      <p>{{ error }}</p>
+      <button class="retry-button" type="button" @click="fetchRepos">Try again</button>
+    </div>
 
-.error-state {
-  color: #dc3545;
-}
+    <template v-else>
+      <label class="repo-search">
+        <span>Search repositories</span>
+        <input
+          v-model="searchQuery"
+          type="search"
+          placeholder="Search by name, description, or language"
+          autocomplete="off"
+        />
+      </label>
 
-.repo-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 1.5rem;
-}
+      <p v-if="visibleRepos.length" class="results-count" aria-live="polite">
+        Showing {{ visibleRepos.length }} {{ visibleRepos.length === 1 ? 'repository' : 'repositories' }}
+      </p>
 
-.repo-card {
-  border: 1px solid #e1e4e8;
-  border-radius: 8px;
-  padding: 1.25rem;
-  background: #fff;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}
+      <div v-if="visibleRepos.length" class="repo-grid">
+        <article
+          v-for="repo in visibleRepos"
+          :key="repo.id"
+          class="repo-card"
+          :class="{ 'repo-card--featured': isFeatured(repo) }"
+        >
+          <span v-if="isFeatured(repo)" class="featured-label">Featured project</span>
+          <h2>
+            <a :href="repo.html_url" target="_blank" rel="noopener noreferrer">
+              {{ repo.name }}
+            </a>
+          </h2>
+          <p class="repo-desc">{{ repo.description || 'No description provided.' }}</p>
+          <div class="repo-meta">
+            <span v-if="repo.language" class="repo-lang">{{ repo.language }}</span>
+            <span class="repo-date">Updated {{ formatDate(repo.updated_at) }}</span>
+          </div>
+        </article>
+      </div>
 
-.repo-card h3 a {
-  color: #0366d6;
-  text-decoration: none;
-}
-
-.repo-card h3 a:hover {
-  text-decoration: underline;
-}
-
-.repo-desc {
-  color: #586069;
-  font-size: 0.95rem;
-  margin: 0.75rem 0;
-  flex-grow: 1;
-}
-
-.repo-meta {
-  font-size: 0.85rem;
-  color: #6a737d;
-  display: flex;
-  justify-content: space-between;
-  border-top: 1px solid #eaecef;
-  padding-top: 0.75rem;
-  margin-top: 1rem;
-}
-</style>
+      <p v-else-if="repos.length" class="empty-state" role="status">
+        No repositories match “{{ searchQuery }}”. Try another search.
+      </p>
+      <p v-else class="empty-state" role="status">
+        No public repositories were found for this GitHub profile.
+      </p>
+    </template>
+  </section>
+</template>

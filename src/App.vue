@@ -1,15 +1,59 @@
+<script setup>
+import { ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+
+const route = useRoute()
+const menuOpen = ref(false)
+
+const closeMenu = () => {
+  menuOpen.value = false
+}
+
+watch(() => route.fullPath, closeMenu)
+</script>
+
 <template>
   <div id="app">
-    <!-- Navigation Menu -->
     <header class="site-header">
-      <nav class="nav-menu">
-        <RouterLink to="/">Home</RouterLink>
-        <RouterLink to="/about">About</RouterLink>
-        <RouterLink to="/portfolio">Portfolio</RouterLink>
-      </nav>
+      <div class="site-header-inner">
+        <RouterLink class="site-brand" to="/" aria-label="Anthony Luebbe home">
+          Anthony Luebbe<span class="brand-mark">.</span>
+        </RouterLink>
+
+        <button
+          class="menu-toggle"
+          type="button"
+          :aria-expanded="menuOpen"
+          aria-controls="primary-navigation"
+          :aria-label="menuOpen ? 'Close navigation menu' : 'Open navigation menu'"
+          @click="menuOpen = !menuOpen"
+          @keydown.esc="closeMenu"
+        >
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+
+        <nav
+          id="primary-navigation"
+          class="nav-menu"
+          :class="{ 'is-open': menuOpen }"
+          aria-label="Main navigation"
+          @keydown.esc="closeMenu"
+        >
+          <RouterLink to="/" active-class="is-active" exact-active-class="is-active" @click="closeMenu">
+            Home
+          </RouterLink>
+          <RouterLink to="/about" active-class="is-active" @click="closeMenu">
+            About
+          </RouterLink>
+          <RouterLink to="/portfolio" active-class="is-active" @click="closeMenu">
+            Portfolio
+          </RouterLink>
+        </nav>
+      </div>
     </header>
 
-    <!-- This dynamically displays whichever page you click on -->
     <main class="main-content">
       <RouterView />
     </main>
@@ -19,28 +63,3 @@
     </footer>
   </div>
 </template>
-
-<style>
-/* Navigation Styling to match your professional design */
-.nav-menu {
-  display: flex;
-  gap: 2rem;
-  padding: 1rem 2rem;
-  background-color: #f8f9fa;
-  border-bottom: 1px solid #dee2e6;
-  margin-bottom: 2rem;
-}
-.nav-menu a {
-  text-decoration: none;
-  font-weight: 600;
-  color: #333;
-}
-.nav-menu a:hover {
-  color: #0066cc;
-}
-.nav-menu a.router-link-exact-active {
-  color: #0066cc;
-  border-bottom: 2px solid #0066cc;
-  padding-bottom: 0.25rem;
-}
-</style>
